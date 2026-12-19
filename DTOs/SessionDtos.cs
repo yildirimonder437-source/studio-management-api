@@ -9,6 +9,7 @@ public record TodaySessionDto(
     string Room,
     string Trainer);
 
+// Capacity ve BookedCount: oturumun doluluk bilgisini (örn. 3/12) arayüzde göstermek için eklendi.
 public record SessionDto(
     int Id,
     DateOnly Date,
@@ -18,7 +19,21 @@ public record SessionDto(
     int RoomId,
     string Room,
     int TrainerId,
-    string Trainer);
+    string Trainer,
+    int Capacity = 0,
+    int BookedCount = 0);
+
+// Üye–oturum kaydı yanıtı: hem oturum tarafında (katılımcılar) hem üye tarafında kullanılır.
+public record BookingDto(
+    int Id,
+    int SessionId,
+    int MemberId,
+    string MemberName,
+    DateOnly Date,
+    string Time,
+    string Lesson,
+    string Room,
+    DateTime CreatedAt);
 
 public class SessionRequest
 {
@@ -35,4 +50,12 @@ public class SessionRequest
     public int RoomId { get; set; }
     [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir eğitmen kimliği girin.")]
     public int TrainerId { get; set; }
+}
+
+public class BookingRequest
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir oturum kimliği girin.")]
+    public int SessionId { get; set; }
+    [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir üye kimliği girin.")]
+    public int MemberId { get; set; }
 }
