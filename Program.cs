@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.AspNetCore.Mvc;
 using StudioManagement.Controllers;
 using StudioManagement.Repositories;
@@ -36,7 +37,12 @@ builder.Services.AddControllers(options => options.Filters.Add<ApiExceptionFilte
             });
     });
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    // Controller'lardaki /// <summary> açıklamaları Swagger'da her endpoint'in altında görünür.
+    var xmlFile = Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml");
+    if (File.Exists(xmlFile)) options.IncludeXmlComments(xmlFile);
+});
 
 builder.Services.AddSingleton<StudioClock>();
 if (provider == "Memory")
@@ -72,10 +78,35 @@ builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<MemberService>();
+// Proje kapsamında eklenen servisler: aidat takibi ve tahsilat raporları.
+builder.Services.AddScoped<DueService>();
+builder.Services.AddScoped<ReportService>();
 
 var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddPolicy("React", policy =>
-    policy.WithOrigins(origins).WithMethods("GET", "POST", "PUT").WithHeaders("Content-Type")));
+    // DELETE, silme işlemleri (üye, salon, oturum, kayıt, aidat) için eklendi.
+    policy.WithOrigins(origins).WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Content-Type")));
+
+builder.Services.AddScoped<Supabase.Client>(_ =>
+{
+    /*buider.services: apı projesinin services koleksiyonudur. 
+     addSsoped: her HTTP isteği için yeni bir service oluşturulurmasını sağlar
+    Supabase.Client : Supabase API'si ile etkileşim kurmak için kullanılan sınıf
+    _ =>: Lambda ifadesi  ile Supabase.Client nesnesi oluşturulur */
+
+    var url = builder.Configuration["Supabase:Url"];
+    var key = builder.Configuration["Supabase:Key"];
+    
+    return new Supabase.Client(url!, key!,
+    new Supabase.SupabaseOptions
+    {
+        AutoConnectRealtime = true,// gerçek zamanlı bağlantı otomatik olarak bağlanmasını sağlar
+    }
+    );
+});
+/*SupabaseOptions supabase işlemcisini çalışma ayarlarını belirler 
+ AutoConnectRealtime: = false  gerçek zamanlı bağlantı 
+otomatik olarak bağlanmasını engeler*/
 
 var app = builder.Build();
 if (provider == "Postgres")
@@ -88,7 +119,8 @@ if (provider == "Postgres")
     }
     catch (Exception error) when (error is NpgsqlException or ArgumentException or TimeoutException)
     {
-        throw new InvalidOperationException("PostgreSQL bağlantısı/şeması doğrulanamadı. Bağlantıyı, backend rolü yetkilerini ve database/01_schema.sql kurulumunu kontrol edin. Bellek moduna geçilmedi.");
+        throw new InvalidOperationException("PostgreSQL bağlantısı/şeması doğrulanamadı. Bağlantıyı, backend rolü yetkilerini ve database/01_schema.sql kurulumunu kontrol edin. Bellek moduna geçilmedi. "
+            + $"Ayrıntı: {(error as PostgresException)?.SqlState} {error.Message}", error);
     }
 }
 if (publicDemo)
@@ -96,8 +128,8 @@ if (publicDemo)
     app.Use(async (context, next) =>
     {
         var path = context.Request.Path.Value?.TrimEnd('/');
-        var allowedPath = string.Equals(path, "/api/dashboard/summary", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(path, "/api/sessions/today", StringComparison.OrdinalIgnoreCase);
+        var allowedPath = string.Equals(path, "/api/dashboard/getDashboardSummary", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path, "/api/sessions/getTodaySessions", StringComparison.OrdinalIgnoreCase);
         var allowedMethod = HttpMethods.IsGet(context.Request.Method)
             || (HttpMethods.IsOptions(context.Request.Method)
                 && context.Request.Headers.AccessControlRequestMethod == "GET");
