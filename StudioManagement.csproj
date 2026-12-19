@@ -5,8 +5,18 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <UserSecretsId>studio-management-api-local</UserSecretsId>
+    <!-- Swagger açıklamaları için XML dokümantasyon dosyası üretilir. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Proje öncesi yedek klasörü derlemeye ve yayına dahil edilmez. -->
+    <Compile Remove="_yedek_oncesi/**" />
+    <Content Remove="_yedek_oncesi/**" />
+    <None Remove="_yedek_oncesi/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Supabase" Version="8.15.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
     <PackageReference Include="Npgsql" Version="10.0.0" />
   </ItemGroup>

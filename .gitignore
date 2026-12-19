@@ -8,3 +8,5 @@ obj/
 .env*
 appsettings.Local.json
 artifacts/
+
+_yedek_oncesi/
