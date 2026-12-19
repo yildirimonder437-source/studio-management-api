@@ -1,12 +1,11 @@
 using System.ComponentModel.DataAnnotations;
-using System.Globalization;
 using StudioManagement.DTOs;
 using StudioManagement.Models;
 using StudioManagement.Repositories;
 
 namespace StudioManagement.Services;
 
-public class MemberService(IStudioRepository repository)
+public class MemberService(IStudioRepository repository, StudioClock clock)
 {
     public IReadOnlyList<MemberDto> GetMembers() => repository.GetMembers().Select(ToDto).ToArray();
     public MemberDto GetById(int id) => ToDto(FindMember(id));
@@ -17,6 +16,14 @@ public class MemberService(IStudioRepository repository)
         FindMember(id);
         repository.UpdateMemberName(id, ValidateName(request.Name));
         return GetById(id);
+    }
+
+    // Üye silme: kimlik (id) ile çalışır. Aynı adlı iki üyeden yalnızca seçilen kayıt silinir.
+    // Kayıt yoksa 404 döner; silinen kayıt veritabanından kalktığı için sayfa yenilense de geri gelmez.
+    public void DeleteMember(int id)
+    {
+        FindMember(id);
+        repository.DeleteMember(id);
     }
 
     public MemberLessonsDto GetLessons(int id)
@@ -52,7 +59,7 @@ public class MemberService(IStudioRepository repository)
     public MembershipDueDto GetDue(int id, string period)
     {
         var member = FindMember(id);
-        ValidatePeriod(period);
+        InputRules.Period(period);
         var due = repository.GetDue(id, period);
         // Kayıt yoksa sadece önerilen tutar gösterilir; ödeme yapılmış sayılmaz.
         return new MembershipDueDto(id, period, due?.Amount ?? member.MonthlyFee,
@@ -62,28 +69,16 @@ public class MemberService(IStudioRepository repository)
     public MembershipDueDto UpdateDue(int id, string period, MembershipDueRequest request)
     {
         FindMember(id);
-        ValidatePeriod(period);
+        InputRules.Period(period);
         var amount = InputRules.Money(request.Amount, "Dönem tutarı");
         if (request.IsPaid is null) throw new ValidationException("isPaid alanı zorunludur.");
-        repository.SaveDue(new MembershipDue(id, period, amount, request.IsPaid.Value));
+        var existing = repository.GetDue(id, period);
+        repository.SaveDue(new MembershipDue(id, period, amount, request.IsPaid.Value,
+            DueService.ResolvePaidOn(existing, request.IsPaid.Value, clock.Today)));
         return GetDue(id, period);
     }
 
     private Member FindMember(int id) => repository.GetMember(id) ?? throw new KeyNotFoundException("Üye bulunamadı.");
     private static MemberDto ToDto(Member member) => new(member.Id, member.Name);
-
-    private static string ValidateName(string? name)
-    {
-        var trimmed = name?.Trim() ?? "";
-        if (trimmed.Length < 2 || trimmed.Length > 100)
-            throw new ValidationException("Üye adı boş olamaz; 2-100 karakter olmalıdır.");
-        return trimmed;
-    }
-
-    private static void ValidatePeriod(string period)
-    {
-        if (period.Length != 7 || !DateOnly.TryParseExact(period + "-01", "yyyy-MM-dd",
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-            throw new ValidationException("Dönem yyyy-MM biçiminde olmalıdır; örnek: 2026-12.");
-    }
+    private static string ValidateName(string? name) => InputRules.Name(name, "Üye adı");
 }
