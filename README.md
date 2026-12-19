@@ -2,7 +2,14 @@
 
 Pilates / yoga stüdyosu için **.NET 10 Web API**. Üyeleri, salonları, eğitmenleri, ders türlerini, ders programını, üye–oturum kayıtlarını, aidatları ve tahsilat raporlarını yönetir. Veriler **Supabase PostgreSQL** veritabanında kalıcı tutulur. React arayüzü veritabanına doğrudan değil, yalnızca bu API üzerinden erişir.
 
-> Arayüz reposu: **Studio Management UI** (React + Vite). İki repo birlikte çalışır: UI `http://localhost:5173`, API `http://localhost:5050`.
+> İki repo birlikte çalışır: UI `http://localhost:5173`, API `http://localhost:5050`.
+
+## Repolar
+
+| | Bu proje (benim reponu) | Başlangıç reposu (ders için verilen) |
+|---|---|---|
+| **API** | [yildirimonder437-source/studio-management-api](https://github.com/yildirimonder437-source/studio-management-api) | [goncakoprulu/studio-management-api](https://github.com/goncakoprulu/studio-management-api) |
+| **UI** | [yildirimonder437-source/studio-management-ui-proje](https://github.com/yildirimonder437-source/studio-management-ui-proje) | [goncakoprulu/studio-management-starter](https://github.com/goncakoprulu/studio-management-starter) |
 
 ---
 
@@ -155,7 +162,7 @@ dotnet user-secrets set "ConnectionStrings:StudioDatabase" "Host=<pooler-host>;P
 
 ## 6. Hazır gelen / değiştirilen / eklenen
 
-**Başlangıç reposu:** Studio Management API (ders için verilen başlangıç projesi).
+**Başlangıç reposu:** [goncakoprulu/studio-management-api](https://github.com/goncakoprulu/studio-management-api) (ders için verilen başlangıç projesi). İlk commit (`first commit`) başlangıç hâlidir; sonraki commit'ler `developer` dalındaki geliştirmelerimdir.
 
 | | Dosyalar |
 |---|---|
