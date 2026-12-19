@@ -1,348 +1,180 @@
-# StudioManagement — Yazılım Mimarisi
+# Studio Management API — Yazılım Mimarisi Dönem Projesi
 
-İzmir Tınaztepe Üniversitesi için hazır, controller tabanlı .NET 10 Web API.
-Öğrenci backend yazmadan projeyi çalıştırır, bir isteği katmanlar boyunca izler
-ve JSON yanıtını React panelinde kullanır. Tek C# projesi: `StudioManagement.csproj`.
+Pilates / yoga stüdyosu için **.NET 10 Web API**. Üyeleri, salonları, eğitmenleri, ders türlerini, ders programını, üye–oturum kayıtlarını, aidatları ve tahsilat raporlarını yönetir. Veriler **Supabase PostgreSQL** veritabanında kalıcı tutulur. React arayüzü veritabanına doğrudan değil, yalnızca bu API üzerinden erişir.
 
-## Çalıştırma
+> Arayüz reposu: **Studio Management UI** (React + Vite). İki repo birlikte çalışır: UI `http://localhost:5173`, API `http://localhost:5050`.
 
-Ön koşul: [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
-İlk çalıştırmada NuGet paketlerini indirmek için internet gerekir. Docker,
-Supabase hesabı veya anahtar gerekmez.
+---
 
-ZIP'i çıkarın ve `studio-management-api` klasöründe terminal açın.
-Mac / VS Code terminali ve Windows / PowerShell için komutlar aynıdır:
-
-```sh
-dotnet restore --locked-mode
-dotnet build --no-restore
-dotnet run --no-build --launch-profile http
-```
-
-API: **http://localhost:5050** — Swagger: **http://localhost:5050/swagger/index.html**.
-Terminalde çalışan API'yi `Ctrl+C` ile durdurun. VS Code'da klasörü açıp terminali
-kullanabilirsiniz. Windows Visual Studio'da .NET 10 destekleyen sürümle
-`StudioManagement.csproj` dosyasını açın, `http` profilini seçip çalıştırın.
-Swagger yalnızca `Development` ortamında açıktır; `http` profili bu ortamı ayarlar.
-Yerel örnek HTTP kullanır, HTTPS sertifikası kurulumu gerektirmez.
-
-## Derste izlenecek istek
-
-Swagger'da `GET /api/dashboard/summary` → **Try it out** → **Execute** →
-**Response body** alanını okuyun:
-
-```json
-{"rooms":3,"members":12,"trainers":4}
-```
-
-1. `Controllers/DashboardController.cs` → `GetSummary()`: HTTP isteğini alır,
-   servisi çağırır ve `Ok(...)` ile 200 döndürür.
-2. `Services/DashboardService.cs` → `GetSummary()`: repository'den gelen
-   koleksiyonların `Count` değerlerini hesaplar.
-3. `Repositories/IStudioRepository.cs` → `GetRooms()`, `GetMembers()`,
-   `GetTrainers()`: veri erişim sözleşmesidir.
-4. Çalışan repository: varsayılan `Repositories/MockStudioRepository.cs`
-   koleksiyonları; Postgres seçildiğinde `Repositories/PostgresStudioRepository.cs`
-   aynı metotlarla `studio` şemasındaki tabloları okur.
-5. `DTOs/DashboardSummaryDto.cs`: servis bu DTO'yu oluşturur; controller'ın
-   yanıtı ASP.NET Core tarafından camelCase JSON'a çevrilir.
-
-Kısa dosya haritası:
+## 1. Mimari
 
 ```text
-DashboardController.GetSummary → DashboardService.GetSummary
-  → IStudioRepository.GetRooms / GetMembers / GetTrainers
-  → MockStudioRepository (Memory) veya PostgresStudioRepository (Postgres)
-  → DashboardSummaryDto → HTTP 200 JSON
-Program.cs: çalışan repository seçimi, DI, CORS ve public demo sınırı
-Models/: veri kayıtları         DTOs/: istemci JSON sözleşmeleri
-database/: şema ve sentetik seed       Dockerfile: Render container'ı
+React (UI)  ──HTTP/JSON──►  Controller  ──►  Service  ──►  IStudioRepository  ──►  Supabase PostgreSQL
+                             (HTTP + durum kodu) (iş kuralı)    (sözleşme)            (PostgresStudioRepository)
+                                                                      └─► MockStudioRepository (bellek, test/ders modu)
 ```
 
-`Program.cs`, `Storage:Provider` ayarına göre repository'yi kaydeder.
-Bellek repository'si `Singleton` olduğu için tüm HTTP istekleri aynı veriyi görür;
-servisler `Scoped` olduğu için her istekte oluşturulur. Üye ekleyince özetin
-üye sayısı da artar; sayılar sabit JSON değildir.
+| Katman | Görevi | Örnek |
+|---|---|---|
+| **Controllers/** | İsteği alır, DTO doğrulamasını tetikler, uygun HTTP kodunu döndürür (200/201/204). İş kuralı içermez. | `RoomsController.Delete` → `service.DeleteRoom(id)` → `204 NoContent` |
+| **Services/** | İş kurallarını uygular, hatalı durumda istisna fırlatır. | `CatalogService.DeleteRoom`: salona bağlı oturum varsa `BusinessRuleException` |
+| **Repositories/** | Yalnızca veri erişimi (parametreli SQL). | `PostgresStudioRepository.DeleteRoom` → `DELETE FROM studio.rooms WHERE id = @id` |
+| **Models/** | Veritabanı kayıtları (`record`) | `Room`, `SessionBooking`, `MembershipDue` |
+| **DTOs/** | İstemciye giden/gelen JSON sözleşmesi + `[Required]`, `[Range]` doğrulamaları | `RoomRequest`, `CollectionReportDto` |
+| **ApiExceptionFilter** | İstisnaları tek yerde HTTP yanıtına çevirir | 400 / 404 / 409 / 503 |
 
-`GET /api/sessions/today` başlangıç yanıtı:
+**Hata → HTTP eşlemesi** (`Controllers/ApiExceptionFilter.cs`):
 
-```json
-[
-  {"id":1,"time":"17.00","lesson":"Reformer","room":"Salon 1","trainer":"Ece"},
-  {"id":2,"time":"18.00","lesson":"Mat Pilates","room":"Salon 2","trainer":"Deniz"}
-]
-```
+| İstisna | HTTP | Ne zaman? |
+|---|---|---|
+| `ValidationException` / DTO doğrulaması | **400 Bad Request** | Boş ad, negatif tutar, hatalı dönem (`2026-13`) |
+| `KeyNotFoundException` | **404 Not Found** | Silinmiş / olmayan kayıt |
+| `BusinessRuleException` | **409 Conflict** | Salona bağlı oturum var, oturum dolu, üye zaten kayıtlı, aynı saatte salon/eğitmen dolu |
+| `PostgresException 23503 / 23505` | **409 Conflict** | Veritabanı yabancı anahtar / tekillik koruması (ikinci güvenlik katmanı) |
+| Diğer `NpgsqlException` | **503** | Veritabanına ulaşılamadı |
 
-`SessionService.GetToday()` tarihi her istekte `StudioClock.Today` üzerinden
-İzmir'in saat dilimi olan `Europe/Istanbul` ile bulur. Saat alanı `HH.mm`
-biçiminde metindir. Ders türü (`LessonType`), tarih/saat ve seçim kimliklerini
-tutan oturumdan (`Session`) ayrıdır. Model veri yapısını, DTO JSON sözleşmesini
-temsil eder. C# `record` ifadeleri değiştirilemez veri kayıtlarıdır;
-`with` bir kaydın değiştirilmiş kopyasını oluşturur.
+---
 
-## UI → API eşlemesi
+## 2. Çalıştırma
 
-Tablodaki JSON yanıt örneğidir; listeler kısaltılmıştır. `{id}` sayıdır,
-`{period}` `yyyy-MM` biçimindedir. Tutarlar TRY, eğitmen ücreti saatliktir.
-
-| UI ekranı | HTTP metodu / route | Service metodu | Örnek yanıt JSON |
-|---|---|---|---|
-| HomePage kartları | GET `/api/dashboard/summary` | DashboardService.GetSummary | `{"rooms":3,"members":12,"trainers":4}` |
-| ScheduleTable | GET `/api/sessions/today` | SessionService.GetToday | `[{"id":1,"time":"17.00","lesson":"Reformer","room":"Salon 1","trainer":"Ece"}]` |
-| Salonlar / oturum seçimi | GET `/api/rooms` | CatalogService.GetRooms | `[{"id":1,"name":"Salon 1"}]` |
-| Eğitmenler / oturum seçimi | GET `/api/trainers` | CatalogService.GetTrainers | `[{"id":1,"name":"Ece"}]` |
-| Eğitmen ücreti | GET / PUT `/api/trainers/{id}/fee` | CatalogService.GetTrainerFee / UpdateTrainerFee | `{"trainerId":1,"hourlyFee":600,"currency":"TRY"}` |
-| Ders türü seçimi | GET `/api/lesson-types` | CatalogService.GetLessonTypes | `[{"id":1,"name":"Reformer"}]` |
-| Ders Programı | GET `/api/sessions?date=2026-12-03&roomId=1` | SessionService.GetSessions | `[{"id":1,"date":"2026-12-03","time":"17.00","lessonTypeId":1,"lesson":"Reformer","roomId":1,"room":"Salon 1","trainerId":1,"trainer":"Ece"}]` |
-| Oturum detayı / kaydet | GET / PUT `/api/sessions/{id}`, POST `/api/sessions` | SessionService.GetById / Update / Create | `{"id":5,"date":"2026-12-03","time":"19.00","lessonTypeId":1,"lesson":"Reformer","roomId":1,"room":"Salon 1","trainerId":1,"trainer":"Ece"}` |
-| Üyeler | GET `/api/members` | MemberService.GetMembers | `[{"id":1,"name":"Örnek Üye 01"}]` |
-| Üye detayı / kaydet | GET / PUT `/api/members/{id}`, POST `/api/members` | MemberService.GetById / Update / Create | `{"id":13,"name":"Kurgusal Üye"}` |
-| Üyenin dersleri | GET / PUT `/api/members/{id}/lessons` | MemberService.GetLessons / UpdateLessons | `{"memberId":1,"lessons":[{"id":1,"name":"Reformer"}]}` |
-| Aylık aidat tanımı | GET / PUT `/api/members/{id}/monthly-fee` | MemberService.GetMonthlyFee / UpdateMonthlyFee | `{"memberId":1,"monthlyFee":1800,"currency":"TRY"}` |
-| Dönem ödeme durumu | GET / PUT `/api/members/{id}/dues/{period}` | MemberService.GetDue / UpdateDue | `{"memberId":1,"period":"2026-12","amount":1800,"isPaid":true,"isRecorded":true,"currency":"TRY"}` |
-
-Tarih ve salon filtreleri isteğe bağlıdır; beraber kullanılırsa iki koşul da
-uygulanır. `date` İzmir yerel günüdür; UTC zaman damgası değildir.
-POST işlemleri 201 ve okunabilir kaydın `Location` başlığını; PUT işlemleri
-200 ve güncel DTO'yu döndürür.
-
-Swagger'ın **Request body** alanında kullanılabilecek yazma örnekleri:
-
-| İşlem | Gönderilecek JSON |
-|---|---|
-| Oturum POST / PUT | `{"date":"2026-12-03","time":"19.00","lessonTypeId":1,"roomId":1,"trainerId":1}` |
-| Üye POST / PUT | `{"name":"Kurgusal Üye"}` |
-| Üyenin derslerini PUT | `{"lessonTypeIds":[1,3]}` |
-| Aylık aidatı PUT | `{"monthlyFee":2200}` |
-| Dönem ödemesini PUT | `{"amount":2200,"isPaid":true}` |
-| Eğitmen ücretini PUT | `{"hourlyFee":650}` |
-
-Örnek oturum tarihini bugüne uyarlayın. PUT gönderdiğiniz alanları tamamen
-değiştirir; derslerde `[]` tüm kayıtları kaldırır. Üyenin dersleri ders türü
-kayıtlarıdır, belirli bir oturuma katılım listesi değildir. Yeni üyenin aidatı
-0, ders listesi boştur. Aylık aidat tanımı ödeme kaydı oluşturmaz. Bir dönem
-henüz kaydedilmediyse GET, aylık tutarı öneri olarak `isPaid:false` ve
-`isRecorded:false` ile döndürür. Dönem PUT işlemi tutarı ve ödeme durumunu
-kaydeder. Sonraki aylık ücret değişiklikleri kayıtlı dönemleri değiştirmez.
-
-## React bağlantısı
-
-Çalışma alanında `studio-management-ui` bulunmadı; verilen alan adları esas
-alındı. Frontend dosyaları değiştirilmedi. Vite varsayılan adresi
-`http://localhost:5173`, `appsettings.json` → `Cors:AllowedOrigins` içinde izinlidir.
-Başka bir yerel port kullanıyorsanız yalnızca o origin'i ekleyip API'yi yeniden
-başlatın. `127.0.0.1` ile `localhost` farklı origin'lerdir.
-
-```js
-const apiUrl = (import.meta.env.VITE_API_URL || "http://localhost:5050").replace(/\/$/, "");
-const response = await fetch(`${apiUrl}/api/dashboard/summary`);
-if (!response.ok) throw new Error("Özet alınamadı");
-const summary = await response.json(); // summary.rooms, summary.members, summary.trainers
-
-const sessionsResponse = await fetch(`${apiUrl}/api/sessions/today`);
-if (!sessionsResponse.ok) throw new Error("Oturumlar alınamadı");
-const sessions = await sessionsResponse.json(); // id, time, lesson, room, trainer
-```
-
-React Oda kartı doğrudan **`summary.rooms`** okur:
-`<div>Oda: {summary.rooms}</div>`. Başlangıçta `3` görünür. Tablo satırları
-`session.id`, `session.time`, `session.lesson`, `session.room`, `session.trainer`
-alanlarını kullanır; `roomCount` veya `trainerName` gibi alanlar yoktur.
-
-`Toolbar` içindeki `studio.name` yerel kalır. Sidebar, DashboardLayout,
-AppFooter ve henüz tanımlanmamış Raporlar için endpoint yoktur.
-
-## Örnek veri ve kalıcılık
-
-Veriyi `Repositories/MockStudioRepository.cs` içinde değiştirin. Üç salon,
-dört eğitmen, on iki kurgusal üye, üç ders türü, ders kayıtları ve ödenmiş /
-ödenmemiş aidat örnekleri hazırdır. Oturumlar ilk veri oluşturulurken bugün,
-dün ve yarına göre yerleştirilir. Uygulama günlerce açık kalırsa bu oturumların
-tarihleri ilerlemez; yeni gün örneklerini almak için yeniden başlatın.
-
-**Varsayılan Memory modunda yeniden başlatma bütün değişiklikleri sıfırlar.**
-Postgres modunda değişiklikler veritabanında kalır. Giriş sistemi ve gerçek
-ödeme entegrasyonu yoktur. Public demo yalnızca sentetik Memory verisi kullanır;
-bu modda bugünkü örnek oturumların günü her okumada güncellenir.
-
-## Aynı projede Supabase PostgreSQL (isteğe bağlı, yerel backend)
-
-Bu adımlar yerel bellek örneği için gerekli değildir. SQL dosyaları mevcut
-C# modellerinden türetilmiştir; daha önce var olan bir Supabase şeması varsayılmaz.
-
-| Model | `studio` tablosu ve sütunları |
-|---|---|
-| Room | `rooms(id, name)` |
-| Trainer | `trainers(id, name, hourly_fee)` |
-| LessonType | `lesson_types(id, name)` |
-| Session | `sessions(id, session_date, start_time, lesson_type_id, room_id, trainer_id)` |
-| Member | `members(id, name, monthly_fee)` |
-| Enrollment | `enrollments(member_id, lesson_type_id)` |
-| MembershipDue | `membership_dues(member_id, period, amount, is_paid)` |
-
-DTO'daki `lesson`, `room`, `trainer` ilgili kimliklerden okunur; `currency`
-servisin `TRY` değeridir, `isRecorded` dönem kaydının varlığından hesaplanır.
-JSON saat metni SQL `time` alanına çevrilir. Üye ve oturum kimliklerini DB üretir.
-
-1. Ayrılmış boş bir Supabase ders projesinde **SQL Editor** açın; yönetici
-   (`postgres`) rolüyle önce `database/01_schema.sql`, sonra `database/02_seed.sql`
-   içeriğini çalıştırın. İlk dosya `studio` şemasını, yedi tabloyu, ilişkileri,
-   RLS ve `studio_backend` rolünü oluşturur. İsimler zaten varsa hata verir;
-   mevcut şemayı silmeyin. İkinci dosya yalnızca sentetik veri ekler ve tekrar
-   çalıştırıldığında mevcut kayıtları ezmez. Tarihler ilk seed gününe göredir.
-2. `studio_backend` için özel bir yönetici oturumunda güçlü bir parola atayın:
-   `ALTER ROLE studio_backend PASSWORD '<yalnızca sizin belirlediğiniz parola>';`.
-   Gerçek parolayı proje dosyasına veya paylaşılacak SQL'e kaydetmeyin.
-3. Supabase **Connect** panelinden host, port ve database bilgisini alın.
-   Direct bağlantıda kullanıcı `studio_backend`; IPv4 gereken ortamda
-   **Session pooler** kullanıcı adı `studio_backend.<project-ref>` olur.
-   Pooler host ve portunu panelden aynen alın; varsaymayın.
-4. Bağlantıyı yalnızca backend user-secrets'e kaydedin (proje klasöründe):
+Ön koşul: [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (veya .NET 10 destekli Visual Studio).
 
 ```sh
-dotnet user-secrets set "ConnectionStrings:StudioDatabase" "Host=<host>;Port=<port>;Database=postgres;Username=<backend-kullanici>;Password=<parola>;SSL Mode=VerifyFull;Timeout=15"
-```
-
-Sertifika doğrulaması için Supabase'in sağladığı CA gerekirse bağlantıya
-`Root Certificate=<yerel-sertifika-yolu>` ekleyin; doğrulamayı kapatmayın.
-Alternatif backend ortam değişkeninin tam adı **`ConnectionStrings__StudioDatabase`**.
-Bağlantı dizesi `appsettings.json` ve uygulama komut satırından okunmaz.
-User-secrets yalnızca Development ortamında okunur; ortam değişkeni önceliklidir.
-
-Windows PowerShell:
-
-```powershell
-$env:Storage__Provider = "Postgres"
+dotnet restore
+dotnet build
 dotnet run --launch-profile http
 ```
 
-Mac terminali:
+- API: **http://localhost:5050**
+- Swagger: **http://localhost:5050/swagger/index.html** (yalnızca `Development` ortamında)
+- Visual Studio: `StudioManagement.csproj` → `http` profili → ▶
+
+Swagger'da her endpoint'in altında açıklaması (XML yorumları) ve dönebileceği durum kodları (204/400/404/409) görünür.
+
+---
+
+## 3. Supabase bağlantısı
+
+### 3.1 Şemayı kurun (Supabase → SQL Editor, sırasıyla)
+
+| Dosya | İçerik |
+|---|---|
+| `database/01_schema.sql` | `studio` şeması, tablolar, `studio_backend` rolü, RLS |
+| `database/02_seed.sql` | Sentetik örnek veri (3 salon, 4 eğitmen, 12 üye...) |
+| `database/03_proje_gelistirmeleri.sql` | **Proje eklemesi:** `rooms.capacity`, `membership_dues.paid_on`, `session_bookings` tablosu, rapor indeksleri, silme/ekleme yetkileri |
+
+`03` dosyası tekrar çalıştırılabilir. Çalıştırılmazsa API açılışta “şema doğrulanamadı” hatası verir (eksik kolon sessizce geçmez).
+
+### 3.2 Bağlantı bilgisini ayarlayın (repoya yazılmaz)
+
+Supabase → **Project Settings → Database → Connection string** (Session pooler, port 5432) değerini alın. Proje klasöründe:
 
 ```sh
-Storage__Provider=Postgres dotnet run --launch-profile http
+dotnet user-secrets set "Storage:Provider" "Postgres"
+dotnet user-secrets set "ConnectionStrings:StudioDatabase" "Host=<pooler-host>;Port=5432;Database=postgres;Username=<kullanici>;Password=<parola>;SSL Mode=Require"
 ```
 
-DB seçilmiş ama bağlantı eksik/bozuk, sunucu ulaşılamaz veya şema eksikse
-uygulama anlaşılır hatayla durur; sessizce Memory moduna dönmez.
-`studio` şemasını Supabase Data API exposed schemas listesine eklemeyin.
-Backend rolü tablo sahibi veya RLS bypass rolü değildir; yalnızca repository'nin
-gerektirdiği okuma/yazma yetkilerine sahiptir. `anon`, `authenticated` ve
-`service_role` için bu şemanın erişimi kaldırılır. React'e DB parolası,
-bağlantı dizesi veya `service_role` anahtarı verilmez.
+> Parola ve bağlantı bilgisi `appsettings.json`'a veya README'ye **yazılmaz**; user-secrets yalnızca sizin bilgisayarınızda durur.
+> `Storage:Provider` ayarlanmazsa API **bellek (Memory)** modunda açılır: veriler API yeniden başlayınca sıfırlanır.
 
-**Kalıcılığı gösterme:** Swagger ile POST `/api/members`, gövde
-`{"name":"Kalici Ornek Uye"}` gönderin. Dönen `id` ile GET `/api/members/{id}`
-okuyun. API'yi `Ctrl+C` ile kapatın, aynı Postgres ayarıyla yeniden başlatıp
-aynı GET'i çağırın: kayıt durmalıdır. Seed'i yeniden çalıştırmak gerekmez.
-Memory'ye dönmek için Windows'ta `$env:Storage__Provider="Memory"`, Mac'te
-`Storage__Provider=Memory dotnet run --launch-profile http` kullanın.
+### 3.3 Kalıcılık kontrolü
 
-## Aynı projede Render public sınıf demosu
+1. Swagger → `POST /api/members/createMember` → `{"name":"Test Üye"}` → **201**
+2. Supabase → Table Editor → `studio.members` → kayıt görünür
+3. API'yi durdurup yeniden başlatın → `GET /api/members/getMembers` → kayıt hâlâ listede
 
-Repo kökündeki çok aşamalı `Dockerfile`, .NET 10 ile derleyip ASP.NET runtime
-imajında root olmayan kullanıcıyla çalıştırır. `PORT` okunur ve
-`http://0.0.0.0:<PORT>` dinlenir. Varsayılan container portu `10000`.
+---
 
-Render'da ileride **New → Web Service → Docker** seçildiğinde:
+## 4. Endpoint listesi
 
-| Ayar | Değer |
+İşlem adları URL'de açıkça yazılıdır (Network sekmesinde kolay bulunur). ★ = proje kapsamında eklendi.
+
+### Üyeler — `MembersController` → `MemberService`
+| Metot | Route | Açıklama |
+|---|---|---|
+| GET | `/api/members/getMembers` | Liste |
+| GET | `/api/members/getMemberById/{id}` | Tek üye |
+| POST | `/api/members/createMember` | Ekle → 201 |
+| PUT | `/api/members/updateMember/{id}` | Ad güncelle |
+| ★ DELETE | `/api/members/deleteMember/{id}` | **Kimlikle** siler → 204. Aynı adlı diğer üye etkilenmez |
+| GET/PUT | `/api/members/getMemberLessons/{id}`, `updateMemberLessons/{id}` | Ders türü kayıtları |
+| GET/PUT | `/api/members/getMemberMonthlyFee/{id}`, `updateMemberMonthlyFee/{id}` | Aylık aidat tanımı |
+| GET/PUT | `/api/members/getMemberDue/{id}/{period}`, `updateMemberDue/{id}/{period}` | Dönem aidatı |
+
+### Salonlar / Eğitmenler / Ders Türleri — `CatalogService`
+| Metot | Route | Açıklama |
+|---|---|---|
+| GET | `/api/rooms/getRooms` | Kapasite ve bağlı oturum sayısıyla |
+| ★ GET | `/api/rooms/getRoomById/{id}` | |
+| ★ POST | `/api/rooms/createRoom` | `{"name":"Salon 4","capacity":10}` |
+| ★ PUT | `/api/rooms/updateRoom/{id}` | Kapasite, kayıtlı üye sayısının altına düşürülemez (409) |
+| ★ DELETE | `/api/rooms/deleteRoom/{id}` | **Bağlı oturum varsa 409** |
+| ★ PUT | `/api/rooms/moveRoomSessions/{id}` | `{"targetRoomId":2}` — oturumları başka salona taşır (çakışma/kapasite kontrollü) |
+| GET | `/api/trainers/getTrainers` | |
+| ★ POST/PUT/DELETE | `/api/trainers/createTrainer`, `updateTrainer/{id}`, `deleteTrainer/{id}` | Oturumu olan eğitmen silinemez (409) |
+| GET/PUT | `/api/trainers/getTrainerFee/{id}`, `updateTrainerFee/{id}` | Eğitmen ücreti |
+| GET | `/api/lesson-types/getLessonTypes` | |
+| ★ POST/PUT/DELETE | `/api/lesson-types/createLessonType`, `updateLessonType/{id}`, `deleteLessonType/{id}` | Oturumda veya üye kaydında kullanılıyorsa 409 |
+
+### Ders Programı ve Ders Kayıtları — `SessionService`
+| Metot | Route | Açıklama |
+|---|---|---|
+| GET | `/api/sessions/getTodaySessions`, `getSessions?date=&roomId=`, `getSessionById/{id}` | Doluluk (`capacity`, `bookedCount`) dahil |
+| POST/PUT | `/api/sessions/createSession`, `updateSession/{id}` | ★ Aynı gün/saatte aynı salon veya eğitmen → 409 |
+| ★ DELETE | `/api/sessions/deleteSession/{id}` | Oturum + o oturumun üye kayıtları silinir; üye/salon/eğitmen korunur |
+| ★ GET | `/api/sessions/getSessionBookings/{id}` | Oturumun katılımcıları |
+| ★ GET | `/api/sessions/getMemberBookings/{memberId}` | Üyenin oturumları |
+| ★ POST | `/api/sessions/createSessionBooking` | `{"sessionId":1,"memberId":3}` — dolu / tekrar kayıt → 409 |
+| ★ DELETE | `/api/sessions/deleteSessionBooking/{bookingId}` | **Yalnızca kayıt satırı** silinir; üye ve oturum korunur |
+
+### Aidatlar — `DueService` ★
+| Metot | Route | Açıklama |
+|---|---|---|
+| GET | `/api/dues/getDues?period=2026-12&status=all\|paid\|pending` | Takip listesi |
+| POST | `/api/dues/createDue` | `{"memberId":3,"period":"2026-12","amount":1000,"isPaid":false}` — aynı dönem tekrar → 409 |
+| PUT | `/api/dues/updateDueStatus/{memberId}/{period}` | `{"isPaid":true}` — ödendi yapılınca `paid_on` = bugün |
+| DELETE | `/api/dues/deleteDue/{memberId}/{period}` | Hatalı aidatı siler |
+
+### Raporlar — `ReportService` ★
+| Metot | Route | Açıklama |
+|---|---|---|
+| GET | `/api/reports/getCollectionReport?date=2026-12-19` | Haftalık + aylık tahsilat, bekleyen aidat (**ayrı alanlar**) |
+| GET | `/api/reports/getMonthlyReport?months=6` | Son N ayın dökümü |
+
+---
+
+## 5. Rapor hesaplama yöntemi (performans kararı)
+
+- **Tahsilat** = `is_paid = true` olan aidatların, **ödeme tarihi (`paid_on`)** seçilen hafta / ay içinde olanlarının toplamı.
+- **Bekleyen** = `is_paid = false` olan tüm aidatların toplamı. İki değer **birbirine eklenmez**.
+  - Örnek: biri ödenmiş, biri bekleyen iki adet 1.000 TL aidat → **Tahsilat 1.000 TL**, **Bekleyen 1.000 TL**.
+- Hafta Pazartesi–Pazar, saat dilimi `Europe/Istanbul` (`StudioClock`).
+- **Neden SQL'de?** Tüm aidat satırlarını API'ye çekip C#'ta toplamak kayıt sayısı arttıkça yavaşlar. `PostgresStudioRepository.GetCollectionTotals` tek sorguda `SUM(...) FILTER (WHERE ...)` ile 6 sayı döndürür. `03` dosyasındaki kısmi indeksler (`paid_on WHERE is_paid`, `period WHERE NOT is_paid`) taranan satırı azaltır.
+
+---
+
+## 6. Hazır gelen / değiştirilen / eklenen
+
+**Başlangıç reposu:** Studio Management API (ders için verilen başlangıç projesi).
+
+| | Dosyalar |
 |---|---|
-| Root Directory / Docker Build Context | `StudioManagement.csproj` bulunan repo kökü (`.`) |
-| Dockerfile Path | `./Dockerfile` |
-| Docker Command | Boş bırakın; Dockerfile ENTRYPOINT kullanılır |
-| Health Check Path | `/api/dashboard/summary` |
-| `ASPNETCORE_ENVIRONMENT` | `Production` |
-| `Storage__Provider` | `Memory` |
-| `Demo__Public` | `true` |
-| `PORT` | Render'ın verdiği değer; varsayılan `10000` |
-| `AllowedHosts` | Dockerfile varsayılanı `*`; istenirse gerçek API hostname'i |
-| `Cors__AllowedOrigins__0` | Gerçek React frontend origin'i, ör. `https://panel.example.com` |
-| `Cors__AllowedOrigins__1` | Yalnızca gerekiyorsa ikinci frontend origin'i |
+| **Hazır geldi (değiştirilmedi)** | `DashboardService`, `StudioClock`, `Models/Member, Trainer, LessonType, Session, Enrollment`, `DTOs/MemberDtos`, `DashboardSummaryDto`, `database/01_schema.sql`, `02_seed.sql`, `Dockerfile` |
+| **Değiştirildi** | `Program.cs` (yeni servis kayıtları, CORS'a DELETE, Swagger XML açıklamaları), `ApiExceptionFilter` (409 eşlemeleri), `IStudioRepository` + iki repository (yeni metotlar), `CatalogService`, `SessionService`, `MemberService`, `InputRules`, tüm Controller'lar (yeni endpoint'ler, `ProducesResponseType`), `Models/Room` (+Capacity), `Models/MembershipDue` (+PaidOn), `DTOs/CatalogDtos`, `DTOs/SessionDtos`, `StudioManagement.csproj` (XML dokümantasyon) |
+| **Yeni eklendi** | `DuesController`, `ReportsController`, `DueService`, `ReportService`, `BusinessRuleException`, `Models/SessionBooking`, `Models/ReportTotals`, `DTOs/DueDtos`, `DTOs/ReportDtos`, `database/03_proje_gelistirmeleri.sql` |
 
-Origin'de path veya sonda `/` kullanmayın. İlk CORS girdisini değiştirince
-varsayılan localhost girdisi de değiştirilir. CORS erişim yetkilendirmesi değildir.
-Sunucu tarafında izin verilen uçlar yalnızca:
+**Kendi eklediğim iş kuralları:** salona/eğitmene/ders türüne bağlı kayıt varken silmeyi engelleme · oturumları başka salona toplu taşıma · aynı saatte salon/eğitmen çakışması · salon kapasitesi ve doluluk · tekrar kayıt engeli · ödeme tarihli aidat takibi · SQL tarafında toplanan tahsilat raporu.
+
+---
+
+## 7. Proje yapısı
 
 ```text
-GET /api/dashboard/summary
-GET /api/sessions/today
+Controllers/   HTTP katmanı (+ ApiExceptionFilter)
+Services/      İş kuralları (Catalog, Session, Member, Due, Report) + InputRules, BusinessRuleException
+Repositories/  IStudioRepository, PostgresStudioRepository (Supabase), MockStudioRepository (bellek)
+Models/        Veritabanı kayıtları
+DTOs/          JSON sözleşmeleri ve doğrulama kuralları
+database/      01 şema, 02 örnek veri, 03 proje geliştirmeleri
+Program.cs     DI, depolama seçimi, CORS, Swagger
 ```
-
-Bu iki GET için CORS preflight OPTIONS desteklenir. Üyeler, aidat, ücret,
-diğer listeler, bütün yazma metotları ve Swagger public ortamda **404** döner.
-Development dışındaki ortamlar, Render (`RENDER=true`) veya container her zaman
-public sınırı uygular; `Demo__Public=false` bu sınırı kaldırmaz. Public + Postgres
-seçimi başlangıçta reddedilir; public demo kalıcı/özel veritabanını okuyamaz.
-Tam yönetici API'si yerel Development içindir.
-
-Vite projesinde (bu teslim frontend dosyalarını değiştirmez):
-
-```dotenv
-VITE_API_URL=https://<servis-adiniz>.onrender.com
-```
-
-Vite'ı yeniden başlatın veya canlı frontend'i yeniden derleyin; `VITE_` ayarları
-istemciye açıktır, yalnızca API adresini koyun. Yukarıdaki React fetch örneği
-bu ayarı kullanır. Dağıtımdan sonra canlı GET doğrulaması:
-
-```sh
-curl https://<servis-adiniz>.onrender.com/api/dashboard/summary
-curl https://<servis-adiniz>.onrender.com/api/sessions/today
-```
-
-İlk yanıt `{"rooms":3,"members":12,"trainers":4}` olmalı; ikinci yanıtta
-`id,time,lesson,room,trainer` alanları görülmeli. `/api/members` ise 404 dönmeli.
-Bu teslim sırasında Render deploy veya canlı Supabase değişikliği yapılmadı.
-
-Yerel container kontrolü (Docker kuruluysa):
-
-```sh
-docker build -t studio-management-api .
-docker run --rm -p 5052:10000 -e Cors__AllowedOrigins__0=http://localhost:5173 studio-management-api
-```
-
-Container adresi `http://localhost:5052/api/dashboard/summary`; burada Swagger
-kapalıdır. Yerel Swagger için en baştaki `dotnet run` komutunu kullanın.
-
-## Sık takılınan yerler ve doğrulama
-
-- `dotnet` bulunamıyor: runtime yerine **SDK 10** kurun, terminali yeniden açın.
-- 5050 kullanımda: önce açık olan API'yi durdurun; aynı projeyi iki kez başlatmayın.
-- Swagger 404: `--launch-profile http` ile Development ortamında çalıştırın.
-- React ağ hatası: API'nin açık olduğunu, portu ve CORS origin'ini kontrol edin.
-- 400: `title`, `detail` veya `errors` alanını okuyun. Saat `17.00`, tarih
-  `yyyy-MM-dd`, dönem `yyyy-MM` olmalıdır. Para JSON sayısıdır: `725.50`;
-  negatif değer, eksik alan, iki basamaktan fazla kuruş ve geçersiz seçim reddedilir.
-- URL'deki bulunamayan kayıt 404; yazma gövdesindeki geçersiz seçim 400 döner.
-- Oturum süresi, kapasite ve çakışma kuralları bu ders örneğinde modellenmedi.
-
-Windows'ta API'yi temiz başlangıç verisiyle çalıştırdıktan sonra ikinci terminalde:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-api.ps1
-```
-
-Testi temiz Memory başlangıcında çalıştırın; bitince API'yi yeniden başlatın.
-Postgres modunda aynı test kalıcı değişiklik yapar; yalnızca geçici test DB'si kullanın.
-Mac'te PowerShell 7 kuruluysa `pwsh -File scripts/verify-api.ps1` kullanılabilir;
-API'yi çalıştırmak için PowerShell gerekmez. Ek testler:
-
-```powershell
-# Docker ile geçici PostgreSQL 17 oluşturur, test edip kaldırır; Supabase'e bağlanmaz.
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-postgres.ps1
-# Public container çalışırken (yukarıdaki localhost CORS ayarıyla):
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-public.ps1 -BaseUrl http://localhost:5052 -Origin http://localhost:5173
-```
-
-Test PostgreSQL'i yalnızca `127.0.0.1:55439` üzerinde geçici/parolasız açar;
-bu test ayarı canlı kurulum için kullanılmaz. Test API portu `5053`.
-Windows derlemesi, Memory/Postgres HTTP testleri, kalıcılık ve Linux Docker
-public kontrolleri çalıştırıldı. macOS ve canlı Render/Supabase doğrulanmadı.
-Sonuçlar: [TEST-RESULTS.md](TEST-RESULTS.md).
-
-Kurulum referansları: [Render Web Services](https://render.com/docs/web-services),
-[Supabase bağlantıları](https://supabase.com/docs/guides/database/connecting-to-postgres),
-[Npgsql veri erişimi](https://www.npgsql.org/doc/basic-usage.html).
-
-Swagger için [.NET 10 desteği bulunan Swashbuckle.AspNetCore](https://www.nuget.org/packages/Swashbuckle.AspNetCore/10.3.1)
-kullanılır; paket sürümü ve bağımlılıklar kilitlidir.
