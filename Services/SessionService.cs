@@ -133,9 +133,11 @@ public class SessionService(IStudioRepository repository, StudioClock clock)
         var members = repository.GetMembers().ToDictionary(x => x.Id);
         var lessons = repository.GetLessonTypes().ToDictionary(x => x.Id);
         var rooms = repository.GetRooms().ToDictionary(x => x.Id);
+        // Performans: oturumlar da bir kez okunur; her kayıt için ayrı GetSession sorgusu atılmaz (N+1 önlenir).
+        var sessions = repository.GetSessions().ToDictionary(x => x.Id);
         return bookings.Select(booking =>
         {
-            var session = repository.GetSession(booking.SessionId)!;
+            var session = sessions[booking.SessionId];
             return new BookingDto(booking.Id, booking.SessionId, booking.MemberId, members[booking.MemberId].Name,
                 session.Date, session.Time.ToString("HH.mm", CultureInfo.InvariantCulture),
                 lessons[session.LessonTypeId].Name, rooms[session.RoomId].Name, booking.CreatedAt);

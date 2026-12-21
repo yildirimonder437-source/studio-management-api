@@ -89,10 +89,12 @@ builder.Services.AddCors(options => options.AddPolicy("React", policy =>
 
 builder.Services.AddScoped<Supabase.Client>(_ =>
 {
-    /*buider.services: apı projesinin services koleksiyonudur. 
-     addSsoped: her HTTP isteği için yeni bir service oluşturulurmasını sağlar
-    Supabase.Client : Supabase API'si ile etkileşim kurmak için kullanılan sınıf
-    _ =>: Lambda ifadesi  ile Supabase.Client nesnesi oluşturulur */
+    /* builder.Services: API projesinin servis koleksiyonudur.
+     AddScoped: her HTTP isteği için yeni bir servis nesnesi oluşturulmasını sağlar.
+     Supabase.Client: Supabase API'si ile etkileşim kurmak için kullanılan sınıf.
+     _ =>: lambda ifadesi ile Supabase.Client nesnesi oluşturulur.
+     Not: Veri katmanı (PostgresStudioRepository) Supabase PostgreSQL'e Npgsql ile bağlanır;
+     bu istemci hiçbir sınıfa enjekte edilmediği için oluşturulmaz ve uygulamanın çalışmasını etkilemez. */
 
     var url = builder.Configuration["Supabase:Url"];
     var key = builder.Configuration["Supabase:Key"];
@@ -104,9 +106,8 @@ builder.Services.AddScoped<Supabase.Client>(_ =>
     }
     );
 });
-/*SupabaseOptions supabase işlemcisini çalışma ayarlarını belirler 
- AutoConnectRealtime: = false  gerçek zamanlı bağlantı 
-otomatik olarak bağlanmasını engeler*/
+/* SupabaseOptions: Supabase istemcisinin çalışma ayarlarını belirler.
+   AutoConnectRealtime = false yazılırsa gerçek zamanlı bağlantı otomatik açılmaz. */
 
 var app = builder.Build();
 if (provider == "Postgres")
