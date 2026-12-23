@@ -11,6 +11,7 @@ public class TrainersController(CatalogService service) : ControllerBase
 {
     /// <summary>Eğitmenleri saatlik ücret ve oturum sayısıyla listeler.</summary>
     [HttpGet("getTrainers")]
+    [ProducesResponseType(typeof(IReadOnlyList<TrainerDto>), StatusCodes.Status200OK)]
     public ActionResult<IReadOnlyList<TrainerDto>> GetTrainers() => Ok(service.GetTrainers());
 
     /// <summary>Yeni eğitmen ekler. Örnek: {"name":"Elif","hourlyFee":600}</summary>
@@ -25,6 +26,7 @@ public class TrainersController(CatalogService service) : ControllerBase
 
     /// <summary>Eğitmen adını ve saatlik ücretini günceller.</summary>
     [HttpPut("updateTrainer/{id:int}")]
+    [ProducesResponseType(typeof(TrainerDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<TrainerDto> Update(int id, TrainerRequest request) => Ok(service.UpdateTrainer(id, request));
@@ -42,10 +44,14 @@ public class TrainersController(CatalogService service) : ControllerBase
 
     /// <summary>Eğitmenin saatlik ücreti.</summary>
     [HttpGet("getTrainerFee/{id:int}")]
+    [ProducesResponseType(typeof(TrainerFeeDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<TrainerFeeDto> GetFee(int id) => Ok(service.GetTrainerFee(id));
 
     /// <summary>Eğitmen ücretini günceller. Örnek: {"hourlyFee":650}</summary>
     [HttpPut("updateTrainerFee/{id:int}")]
+    [ProducesResponseType(typeof(TrainerFeeDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<TrainerFeeDto> UpdateFee(int id, TrainerFeeRequest request) => Ok(service.UpdateTrainerFee(id, request));
 }

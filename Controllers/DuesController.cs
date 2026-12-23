@@ -12,6 +12,7 @@ public class DuesController(DueService service) : ControllerBase
 {
     /// <summary>Aidat listesi. period=2026-12 ve status=all|paid|pending filtreleri isteğe bağlıdır.</summary>
     [HttpGet("getDues")]
+    [ProducesResponseType(typeof(IReadOnlyList<DueListItemDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     public ActionResult<IReadOnlyList<DueListItemDto>> GetDues([FromQuery] string? period, [FromQuery] string? status)
         => Ok(service.GetDues(period, status));
@@ -29,6 +30,7 @@ public class DuesController(DueService service) : ControllerBase
 
     /// <summary>Ödendi / bekliyor durumunu değiştirir. Örnek: {"isPaid":true}</summary>
     [HttpPut("updateDueStatus/{memberId:int}/{period}")]
+    [ProducesResponseType(typeof(DueListItemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<DueListItemDto> UpdateStatus(int memberId, string period, DueStatusRequest request)
@@ -37,6 +39,7 @@ public class DuesController(DueService service) : ControllerBase
     /// <summary>Hatalı aidat kaydını siler. Üye ve diğer dönemler korunur.</summary>
     [HttpDelete("deleteDue/{memberId:int}/{period}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public IActionResult Delete(int memberId, string period)
     {

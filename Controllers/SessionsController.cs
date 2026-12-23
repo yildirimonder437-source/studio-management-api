@@ -11,15 +11,20 @@ public class SessionsController(SessionService service) : ControllerBase
 {
     /// <summary>Bugünkü oturumlar (Europe/Istanbul).</summary>
     [HttpGet("getTodaySessions")]
+    [ProducesResponseType(typeof(IReadOnlyList<TodaySessionDto>), StatusCodes.Status200OK)]
     public ActionResult<IReadOnlyList<TodaySessionDto>> GetToday() => Ok(service.GetToday());
 
     /// <summary>Ders programı; tarih ve salon filtresi isteğe bağlıdır.</summary>
     [HttpGet("getSessions")]
+    [ProducesResponseType(typeof(IReadOnlyList<SessionDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<IReadOnlyList<SessionDto>> GetSessions([FromQuery] DateOnly? date, [FromQuery] int? roomId)
         => Ok(service.GetSessions(date, roomId));
 
     /// <summary>Tek oturum (doluluk bilgisiyle).</summary>
     [HttpGet("getSessionById/{id:int}")]
+    [ProducesResponseType(typeof(SessionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<SessionDto> GetById(int id) => Ok(service.GetById(id));
 
@@ -36,6 +41,7 @@ public class SessionsController(SessionService service) : ControllerBase
 
     /// <summary>Oturumu günceller (başka salona taşıma dahil).</summary>
     [HttpPut("updateSession/{id:int}")]
+    [ProducesResponseType(typeof(SessionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
@@ -55,11 +61,13 @@ public class SessionsController(SessionService service) : ControllerBase
 
     /// <summary>Bir oturuma kayıtlı üyeler (katılımcı listesi).</summary>
     [HttpGet("getSessionBookings/{id:int}")]
+    [ProducesResponseType(typeof(IReadOnlyList<BookingDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<IReadOnlyList<BookingDto>> GetSessionBookings(int id) => Ok(service.GetSessionBookings(id));
 
     /// <summary>Bir üyenin kayıtlı olduğu oturumlar.</summary>
     [HttpGet("getMemberBookings/{memberId:int}")]
+    [ProducesResponseType(typeof(IReadOnlyList<BookingDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<IReadOnlyList<BookingDto>> GetMemberBookings(int memberId) => Ok(service.GetMemberBookings(memberId));
 

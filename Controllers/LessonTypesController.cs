@@ -11,6 +11,7 @@ public class LessonTypesController(CatalogService service) : ControllerBase
 {
     /// <summary>Ders türlerini kullanım sayılarıyla listeler.</summary>
     [HttpGet("getLessonTypes")]
+    [ProducesResponseType(typeof(IReadOnlyList<LessonTypeDto>), StatusCodes.Status200OK)]
     public ActionResult<IReadOnlyList<LessonTypeDto>> GetLessonTypes() => Ok(service.GetLessonTypes());
 
     /// <summary>Yeni ders türü. Örnek: {"name":"Hamak Yoga"}</summary>
@@ -26,6 +27,7 @@ public class LessonTypesController(CatalogService service) : ControllerBase
 
     /// <summary>Ders türü adını günceller.</summary>
     [HttpPut("updateLessonType/{id:int}")]
+    [ProducesResponseType(typeof(LessonTypeDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]

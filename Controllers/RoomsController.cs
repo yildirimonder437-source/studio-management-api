@@ -12,10 +12,12 @@ public class RoomsController(CatalogService service) : ControllerBase
 {
     /// <summary>Salonları kapasite ve bağlı oturum sayısıyla listeler.</summary>
     [HttpGet("getRooms")]
+    [ProducesResponseType(typeof(IReadOnlyList<RoomDto>), StatusCodes.Status200OK)]
     public ActionResult<IReadOnlyList<RoomDto>> GetRooms() => Ok(service.GetRooms());
 
     /// <summary>Tek salon.</summary>
     [HttpGet("getRoomById/{id:int}")]
+    [ProducesResponseType(typeof(RoomDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<RoomDto> GetById(int id) => Ok(service.GetRoomById(id));
 
@@ -32,6 +34,7 @@ public class RoomsController(CatalogService service) : ControllerBase
 
     /// <summary>Salon adını ve kapasitesini günceller.</summary>
     [HttpPut("updateRoom/{id:int}")]
+    [ProducesResponseType(typeof(RoomDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
@@ -50,6 +53,7 @@ public class RoomsController(CatalogService service) : ControllerBase
 
     /// <summary>Salondaki tüm oturumları başka salona taşır (salonu silmeden önce). Örnek: {"targetRoomId":2}</summary>
     [HttpPut("moveRoomSessions/{id:int}")]
+    [ProducesResponseType(typeof(MoveSessionsResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]

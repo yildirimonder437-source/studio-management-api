@@ -11,6 +11,7 @@ public class MembersController(MemberService service) : ControllerBase
 {
     /// <summary>Üye listesi.</summary>
     [HttpGet("getMembers")]
+    [ProducesResponseType(typeof(IReadOnlyList<MemberDto>), StatusCodes.Status200OK)]
     public ActionResult<IReadOnlyList<MemberDto>> GetMembers()
     {
         return Ok(service.GetMembers());
@@ -18,6 +19,7 @@ public class MembersController(MemberService service) : ControllerBase
 
     /// <summary>Tek üye.</summary>
     [HttpGet("getMemberById/{id:int}")]
+    [ProducesResponseType(typeof(MemberDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<MemberDto> GetById(int id)
     {
@@ -36,6 +38,7 @@ public class MembersController(MemberService service) : ControllerBase
 
     /// <summary>Üye adını günceller.</summary>
     [HttpPut("updateMember/{id:int}")]
+    [ProducesResponseType(typeof(MemberDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<MemberDto> Update(int id, MemberRequest request)
@@ -55,6 +58,8 @@ public class MembersController(MemberService service) : ControllerBase
 
     /// <summary>Üyenin kayıtlı olduğu ders türleri.</summary>
     [HttpGet("getMemberLessons/{id:int}")]
+    [ProducesResponseType(typeof(MemberLessonsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<MemberLessonsDto> GetLessons(int id)
     {
         return Ok(service.GetLessons(id));
@@ -62,6 +67,9 @@ public class MembersController(MemberService service) : ControllerBase
 
     /// <summary>Üyenin ders türü kayıtlarını değiştirir. Örnek: {"lessonTypeIds":[1,3]}</summary>
     [HttpPut("updateMemberLessons/{id:int}")]
+    [ProducesResponseType(typeof(MemberLessonsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<MemberLessonsDto> UpdateLessons(int id, MemberLessonsRequest request)
     {
         return Ok(service.UpdateLessons(id, request));
@@ -69,6 +77,8 @@ public class MembersController(MemberService service) : ControllerBase
 
     /// <summary>Üyenin aylık aidat tanımı.</summary>
     [HttpGet("getMemberMonthlyFee/{id:int}")]
+    [ProducesResponseType(typeof(MonthlyFeeDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<MonthlyFeeDto> GetMonthlyFee(int id)
     {
         return Ok(service.GetMonthlyFee(id));
@@ -76,6 +86,9 @@ public class MembersController(MemberService service) : ControllerBase
 
     /// <summary>Aylık aidat tanımını günceller. Örnek: {"monthlyFee":2200}</summary>
     [HttpPut("updateMemberMonthlyFee/{id:int}")]
+    [ProducesResponseType(typeof(MonthlyFeeDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<MonthlyFeeDto> UpdateMonthlyFee(int id, MonthlyFeeRequest request)
     {
         return Ok(service.UpdateMonthlyFee(id, request));
@@ -83,6 +96,9 @@ public class MembersController(MemberService service) : ControllerBase
 
     /// <summary>Üyenin bir dönemdeki aidatı (period: yyyy-MM).</summary>
     [HttpGet("getMemberDue/{id:int}/{period}")]
+    [ProducesResponseType(typeof(MembershipDueDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<MembershipDueDto> GetDue(int id, string period)
     {
         return Ok(service.GetDue(id, period));
@@ -90,6 +106,9 @@ public class MembersController(MemberService service) : ControllerBase
 
     /// <summary>Dönem aidatını kaydeder. Örnek: {"amount":2200,"isPaid":true}</summary>
     [HttpPut("updateMemberDue/{id:int}/{period}")]
+    [ProducesResponseType(typeof(MembershipDueDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<MembershipDueDto> UpdateDue(int id, string period, MembershipDueRequest request)
     {
         return Ok(service.UpdateDue(id, period, request));
