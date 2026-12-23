@@ -6,7 +6,7 @@ Pilates / yoga stüdyosu için **.NET 10 Web API**. Üyeleri, salonları, eğitm
 
 ## Repolar
 
-| | Bu proje (benim reponu) | Başlangıç reposu (ders için verilen) |
+| | Bu proje (benim repom) | Başlangıç reposu (ders için verilen) |
 |---|---|---|
 | **API** | [yildirimonder437-source/studio-management-api](https://github.com/yildirimonder437-source/studio-management-api) | [goncakoprulu/studio-management-api](https://github.com/goncakoprulu/studio-management-api) |
 | **UI** | [yildirimonder437-source/studio-management-ui-proje](https://github.com/yildirimonder437-source/studio-management-ui-proje) | [goncakoprulu/studio-management-starter](https://github.com/goncakoprulu/studio-management-starter) |
@@ -40,13 +40,25 @@ React (UI)  ──HTTP/JSON──►  Controller  ──►  Service  ──► 
 | `PostgresException 23503 / 23505` | **409 Conflict** | Veritabanı yabancı anahtar / tekillik koruması (ikinci güvenlik katmanı) |
 | Diğer `NpgsqlException` | **503** | Veritabanına ulaşılamadı |
 
+### Bir isteğin yolu: `DELETE /api/rooms/deleteRoom/1`
+
+1. **Controller** — `RoomsController.Delete(int id)` adresteki `1` değerini alır, `service.DeleteRoom(id)` çağırır. Karar vermez.
+2. **Service** — `CatalogService.DeleteRoom` salonu bulur (yoksa `KeyNotFoundException` → 404), bağlı oturumları sayar. Oturum varsa `BusinessRuleException` fırlatır (→ 409) ve repository'deki silme **hiç çağrılmaz**.
+3. **Repository** — `PostgresStudioRepository.DeleteRoom` parametreli SQL'i çalıştırır: `DELETE FROM studio.rooms WHERE id = @id`.
+4. **Veritabanı** — satır silinir. `sessions.room_id → rooms.id` yabancı anahtarı ikinci güvenlik katmanıdır.
+5. **Yanıt** — Controller `204 No Content` döner; hata varsa `ApiExceptionFilter` istisnayı JSON hata yanıtına (`ProblemDetails`) çevirir.
+
 ---
 
 ## 2. Çalıştırma
 
 Ön koşul: [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (veya .NET 10 destekli Visual Studio).
 
+Kodun güncel hâli `developer` dalındadır.
+
 ```sh
+git clone -b developer https://github.com/yildirimonder437-source/studio-management-api.git
+cd studio-management-api
 dotnet restore
 dotnet build
 dotnet run --launch-profile http
@@ -84,7 +96,19 @@ dotnet user-secrets set "ConnectionStrings:StudioDatabase" "Host=<pooler-host>;P
 > Parola ve bağlantı bilgisi `appsettings.json`'a veya README'ye **yazılmaz**; user-secrets yalnızca sizin bilgisayarınızda durur.
 > `Storage:Provider` ayarlanmazsa API **bellek (Memory)** modunda açılır: veriler API yeniden başlayınca sıfırlanır.
 
-### 3.3 Kalıcılık kontrolü
+### 3.3 Tablolar ve ilişkiler
+
+| Tablo | Bağlı olduğu tablolar (FK) | Kural |
+|---|---|---|
+| `rooms`, `trainers`, `lesson_types`, `members` | — | Ana tanım tabloları |
+| `sessions` (ders programı) | `room_id → rooms`, `trainer_id → trainers`, `lesson_type_id → lesson_types` | Bir salonun / eğitmenin / ders türünün çok sayıda oturumu olabilir |
+| ★ `session_bookings` (üye–oturum) | `session_id → sessions`, `member_id → members` | Çoka çok; `UNIQUE (session_id, member_id)` tekrar kaydı engeller |
+| `enrollments` (üye–ders türü) | `member_id → members`, `lesson_type_id → lesson_types` | Çoka çok; birleşik birincil anahtar |
+| `membership_dues` (aidat) | `member_id → members` | Birincil anahtar `(member_id, period)`: üye başına dönemde tek aidat. ★ `paid_on`: ödendiyse dolu, bekliyorsa boş (`CHECK`) |
+
+Üye veya oturum silinirken bağlı kayıtlar aynı **transaction** içinde silinir; biri başarısız olursa hiçbiri silinmez.
+
+### 3.4 Kalıcılık kontrolü
 
 1. Swagger → `POST /api/members/createMember` → `{"name":"Test Üye"}` → **201**
 2. Supabase → Table Editor → `studio.members` → kayıt görünür
@@ -171,6 +195,15 @@ dotnet user-secrets set "ConnectionStrings:StudioDatabase" "Host=<pooler-host>;P
 | **Yeni eklendi** | `DuesController`, `ReportsController`, `DueService`, `ReportService`, `BusinessRuleException`, `Models/SessionBooking`, `Models/ReportTotals`, `DTOs/DueDtos`, `DTOs/ReportDtos`, `database/03_proje_gelistirmeleri.sql` |
 
 **Kendi eklediğim iş kuralları:** salona/eğitmene/ders türüne bağlı kayıt varken silmeyi engelleme · oturumları başka salona toplu taşıma · aynı saatte salon/eğitmen çakışması · salon kapasitesi ve doluluk · tekrar kayıt engeli · ödeme tarihli aidat takibi · SQL tarafında toplanan tahsilat raporu.
+
+### Dal (branch) ve pull request akışı
+
+| Dal | İçerik |
+|---|---|
+| `main` | Ders için verilen başlangıç projesi |
+| `developer` | Benim geliştirmelerim; her özellik ayrı ve ne yaptığını anlatan bir commit |
+
+Geliştirmeler `developer` dalında commit edildi, çalıştığı doğrulandıktan sonra `developer → main` pull request'i açıldı. Yalnızca benim eklediğim kodu görmek için PR'daki **Files changed** sekmesine bakılabilir.
 
 ---
 
